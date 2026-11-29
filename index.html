@@ -279,6 +279,7 @@
           <span data-i18n="duplicatesOnlyBtn">Doublons uniquement</span> (<span id="dupFilterCount">0</span>)
         </button>
         <button id="btnUseFfprobe" class="btn toggle-ffprobe" type="button" style="display: none;" data-i18n-title="ffprobeToggleTitle" data-i18n="ffprobeToggleBtn">Test réel (FFprobe)</button>
+        <select id="externalPlayerSelect" class="select" style="display: none;" data-i18n-aria="playerSelectAria" data-i18n-title="playerSelectTitle"></select>
         <select id="pageSizeSelect" class="select" data-i18n-aria="pageSizeAria">
           <option value="60" data-i18n="perPage60">60 / page</option>
           <option value="120" data-i18n="perPage120">120 / page</option>
@@ -583,6 +584,7 @@
 
       const FAVORITES_STORAGE_KEY = 'm3u_studio_favorites_v1';
       const LANG_STORAGE_KEY = 'm3u_studio_lang_v1';
+      const PLAYER_STORAGE_KEY = 'm3u_studio_player_v1';
       const SCAN_CONCURRENCY_HTTP = 8;
       const SCAN_CONCURRENCY_FFPROBE = 4;
       const SCAN_TIMEOUT_MS = 5000;
@@ -596,6 +598,10 @@
           urlHintWindowsActive: 'Relais local Windows actif : URLs, tests (avec double User-Agent), FFprobe et flux HLS contournent le CORS.',
           ffprobeToggleBtn: 'Test réel (FFprobe)',
           ffprobeToggleTitle: "Tester l'ouverture réelle du flux vidéo/audio avec FFprobe",
+          playerSelectAria: 'Lecteur externe par défaut',
+          playerSelectTitle: 'Choisir quel lecteur lancer (VLC, MPV ou fichier .m3u)',
+          playerOptionPrefix: 'Lecteur : {player}',
+          playerOptionM3u: 'Fichier .m3u',
           launchDirectBtn: 'Lancer dans {player}',
           launchDirectTitle: 'Ouvrir directement ce flux dans {player}',
           toastLaunchedPlayer: 'Lancement de {player}...',
@@ -763,7 +769,7 @@
               <ul>
                 <li><strong>Fichier local (ou sélection multiple) :</strong> glissez-déposez un ou plusieurs fichiers <code>.m3u</code> / <code>.m3u8</code> d'un coup, ou cliquez sur <strong>Parcourir mes fichiers</strong>.</li>
                 <li><strong>Fusionner (.m3u) :</strong> utilisez le bouton <strong>+ Fusionner (.m3u)</strong> en haut pour ajouter d'autres playlists à la liste déjà ouverte avant de nettoyer les doublons et d'exporter.</li>
-                <li><strong>Mode Windows sans CORS (<code>Lancer-M3U-Studio.bat</code>) :</strong> contourne le CORS automatiquement, tente deux User-Agents (VLC + Chrome), utilise <strong>FFprobe</strong> si FFmpeg est installé sur votre PC, et permet de <strong>lancer directement VLC / MPV</strong> en 1 clic.</li>
+                <li><strong>Mode Windows sans CORS (<code>Lancer-M3U-Studio.bat</code>) :</strong> contourne le CORS automatiquement, tente deux User-Agents (VLC + Chrome), utilise <strong>FFprobe</strong> si FFmpeg est installé sur votre PC, et permet de choisir <strong>VLC ou MPV</strong> pour lancer les flux directement en 1 clic.</li>
               </ul>
             </div>
             <div class="help-section">
@@ -795,7 +801,7 @@
             <div class="help-section">
               <h3>5. Ouvrir dans VLC / MPV (Windows 11) &amp; exporter</h3>
               <ul>
-                <li><strong>Lancer dans VLC / Envoyer vers lecteur (.m3u) :</strong> avec le lanceur Windows, si VLC ou MPV est détecté, le flux s'ouvre directement dans le lecteur. Sinon, un mini fichier <code>.m3u</code> est téléchargé dans <em>Téléchargements</em>.</li>
+                <li><strong>Sélecteur VLC / MPV :</strong> avec le lanceur Windows, choisissez dans la barre d'outils entre <strong>VLC</strong>, <strong>MPV</strong> ou <strong>Fichier .m3u</strong> selon vos préférences.</li>
                 <li><strong>Exporter filtrées / sélection :</strong> génère votre nouveau fichier <code>.m3u</code> propre avec vos renommages, catégories et ordre personnalisé.</li>
               </ul>
             </div>`,
@@ -832,7 +838,7 @@
           fullscreenBtn: '⛶ Plein écran',
           fullscreenTitle: 'Plein écran (F)',
           copyUrlBtn: "Copier l'URL",
-          playerFooterHint: 'Utilisez <strong>Envoyer / Lancer dans VLC</strong> pour les flux incompatibles navigateur. Raccourcis : <code>←/→</code>, <code>Espace</code>, <code>M</code>, <code>F</code>, <code>P</code>.',
+          playerFooterHint: 'Utilisez <strong>Lancer dans VLC/MPV</strong> ou <strong>Envoyer vers lecteur (.m3u)</strong> pour les flux incompatibles navigateur. Raccourcis : <code>←/→</code>, <code>Espace</code>, <code>M</code>, <code>F</code>, <code>P</code>.',
           playerMixedTitle: 'Flux HTTP bloqué par sécurité (Contenu Mixte)',
           playerMixedMsg: 'Votre page est ouverte en HTTPS mais ce flux est en HTTP. Utilisez le bouton lecteur externe.',
           playerConnectingTitle: 'Connexion au flux...',
@@ -889,6 +895,10 @@
           urlHintWindowsActive: 'Windows local relay active: .m3u URLs, checks (dual User-Agent), FFprobe, and HLS streams bypass CORS.',
           ffprobeToggleBtn: 'Real test (FFprobe)',
           ffprobeToggleTitle: 'Probe actual video/audio stream availability with FFprobe',
+          playerSelectAria: 'Default external player',
+          playerSelectTitle: 'Choose which player to launch (VLC, MPV, or .m3u file)',
+          playerOptionPrefix: 'Player: {player}',
+          playerOptionM3u: '.m3u file',
           launchDirectBtn: 'Launch in {player}',
           launchDirectTitle: 'Open this stream directly in {player}',
           toastLaunchedPlayer: 'Launching {player}...',
@@ -1056,7 +1066,7 @@
               <ul>
                 <li><strong>Local file (or multi-select):</strong> drag &amp; drop one or more <code>.m3u</code> / <code>.m3u8</code> files at once, or click <strong>Browse files</strong>.</li>
                 <li><strong>Merge (.m3u):</strong> use the <strong>+ Merge (.m3u)</strong> button in the header to append extra playlists to the currently open list before deduplicating and exporting.</li>
-                <li><strong>Windows CORS-Free Mode (<code>Lancer-M3U-Studio.bat</code>):</strong> bypasses CORS automatically, retries with dual User-Agents (VLC + Chrome), uses <strong>FFprobe</strong> if FFmpeg is installed, and can <strong>launch VLC / MPV directly</strong> in 1 click.</li>
+                <li><strong>Windows CORS-Free Mode (<code>Lancer-M3U-Studio.bat</code>):</strong> bypasses CORS automatically, retries with dual User-Agents (VLC + Chrome), uses <strong>FFprobe</strong> if FFmpeg is installed, and lets you choose <strong>VLC or MPV</strong> to launch streams in 1 click.</li>
               </ul>
             </div>
             <div class="help-section">
@@ -1088,7 +1098,7 @@
             <div class="help-section">
               <h3>5. Open in VLC / MPV (Windows 11) &amp; export</h3>
               <ul>
-                <li><strong>Launch in VLC / Send to player (.m3u):</strong> with the Windows launcher, if VLC or MPV is detected, streams open directly in the player. Otherwise, a mini <code>.m3u</code> file is downloaded into <em>Downloads</em>.</li>
+                <li><strong>VLC / MPV selector:</strong> with the Windows launcher, pick <strong>VLC</strong>, <strong>MPV</strong>, or <strong>.m3u file</strong> directly from the toolbar.</li>
                 <li><strong>Export filtered / selected:</strong> generates a clean <code>.m3u</code> file keeping your renamed titles, categories, and custom order.</li>
               </ul>
             </div>`,
@@ -1125,7 +1135,7 @@
           fullscreenBtn: '⛶ Fullscreen',
           fullscreenTitle: 'Fullscreen (F)',
           copyUrlBtn: 'Copy URL',
-          playerFooterHint: 'Use <strong>Send / Launch in VLC</strong> for streams incompatible with browsers. Shortcuts: <code>←/→</code>, <code>Space</code>, <code>M</code>, <code>F</code>, <code>P</code>.',
+          playerFooterHint: 'Use <strong>Launch in VLC/MPV</strong> or <strong>Send to player (.m3u)</strong> for streams incompatible with browsers. Shortcuts: <code>←/→</code>, <code>Space</code>, <code>M</code>, <code>F</code>, <code>P</code>.',
           playerMixedTitle: 'HTTP stream blocked by security (Mixed Content)',
           playerMixedMsg: 'This page is served over HTTPS while the stream uses plain HTTP. Use the external player button.',
           playerConnectingTitle: 'Connecting to stream...',
@@ -1178,6 +1188,8 @@
 
       function loadLanguage() { try { return localStorage.getItem(LANG_STORAGE_KEY) === 'en' ? 'en' : 'fr'; } catch { return 'fr'; } }
       function saveLanguage(lang) { try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {} }
+      function loadPreferredPlayer() { try { return localStorage.getItem(PLAYER_STORAGE_KEY) || ''; } catch { return ''; } }
+      function savePreferredPlayer(p) { try { localStorage.setItem(PLAYER_STORAGE_KEY, p); } catch {} }
       let currentLang = loadLanguage();
       function t(key, params = {}) {
         const dict = translations[currentLang] || translations.fr;
@@ -1188,7 +1200,8 @@
       function fmtNum(n) { return Number(n).toLocaleString(t('locale')); }
 
       const state = {
-        localProxyActive: false, localFfprobe: false, useFfprobe: false, localPlayerName: '',
+        localProxyActive: false, localFfprobe: false, useFfprobe: false,
+        availablePlayers: [], preferredPlayer: loadPreferredPlayer(),
         originalChannels: [], channels: [], filtered: [], favorites: loadFavorites(), selected: new Set(),
         search: '', group: '', favoritesOnly: false, activeOnly: false, duplicatesOnly: false,
         page: 1, pageSize: 60, sourceKey: '', sourceCustom: '', sourceParams: {},
@@ -1202,7 +1215,8 @@
 
       const el = {
         proxyActiveBadge: document.getElementById('proxyActiveBadge'), urlHintText: document.getElementById('urlHintText'),
-        btnUseFfprobe: document.getElementById('btnUseFfprobe'), summaryBlockedLabel: document.getElementById('summaryBlockedLabel'),
+        btnUseFfprobe: document.getElementById('btnUseFfprobe'), externalPlayerSelect: document.getElementById('externalPlayerSelect'),
+        summaryBlockedLabel: document.getElementById('summaryBlockedLabel'),
         btnLangToggle: document.getElementById('btnLangToggle'),
         dropzone: document.getElementById('dropzone'), btnPickFile: document.getElementById('btnPickFile'), fileInput: document.getElementById('fileInput'),
         mergeFileInput: document.getElementById('mergeFileInput'), btnMergeFiles: document.getElementById('btnMergeFiles'),
@@ -1259,6 +1273,36 @@
         toastContainer: document.getElementById('toastContainer')
       };
 
+      function getActivePlayerChoice() {
+        if (!state.localProxyActive || state.availablePlayers.length === 0) return 'M3U';
+        if (state.preferredPlayer === 'M3U') return 'M3U';
+        if (state.availablePlayers.includes(state.preferredPlayer)) return state.preferredPlayer;
+        return state.availablePlayers[0];
+      }
+
+      function populateExternalPlayerSelect() {
+        if (!state.localProxyActive || state.availablePlayers.length === 0) {
+          el.externalPlayerSelect.style.display = 'none';
+          return;
+        }
+        el.externalPlayerSelect.innerHTML = '';
+        for (const p of state.availablePlayers) {
+          const opt = document.createElement('option');
+          opt.value = p;
+          opt.textContent = t('playerOptionPrefix', { player: p });
+          el.externalPlayerSelect.appendChild(opt);
+        }
+        const m3uOpt = document.createElement('option');
+        m3uOpt.value = 'M3U';
+        m3uOpt.textContent = t('playerOptionM3u');
+        el.externalPlayerSelect.appendChild(m3uOpt);
+
+        const active = getActivePlayerChoice();
+        state.preferredPlayer = active;
+        el.externalPlayerSelect.value = active;
+        el.externalPlayerSelect.style.display = 'inline-block';
+      }
+
       function toProxyUrl(rawUrl, isProbe = false) {
         if (!state.localProxyActive || !/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith(window.location.origin)) return rawUrl;
         return `${window.location.origin}/proxy?url=${encodeURIComponent(rawUrl)}${isProbe ? '&probe=1' : ''}`;
@@ -1266,9 +1310,11 @@
 
       function updateWindowsModeBadges() {
         if (!state.localProxyActive) return;
+        populateExternalPlayerSelect();
+        const activePlayer = getActivePlayerChoice();
         const extras = [];
         if (state.localFfprobe) extras.push('FFprobe');
-        if (state.localPlayerName) extras.push(state.localPlayerName);
+        if (activePlayer !== 'M3U') extras.push(activePlayer);
         el.proxyActiveBadge.textContent = extras.length ? `${t('proxyActiveBadge')} · ${extras.join(' · ')}` : t('proxyActiveBadge');
         el.proxyActiveBadge.style.display = 'inline-flex';
         el.urlHintText.textContent = t('urlHintWindowsActive');
@@ -1277,7 +1323,7 @@
           el.btnUseFfprobe.style.display = 'inline-flex';
           el.btnUseFfprobe.classList.toggle('active', state.useFfprobe);
         }
-        const playerLabel = state.localPlayerName ? t('launchDirectBtn', { player: state.localPlayerName }) : t('sendToPlayerBtn');
+        const playerLabel = activePlayer !== 'M3U' ? t('launchDirectBtn', { player: activePlayer }) : t('sendToPlayerBtn');
         el.btnModalSendPlayer.textContent = playerLabel;
         el.btnFooterSendPlayer.textContent = playerLabel;
       }
@@ -1292,7 +1338,10 @@
               state.localProxyActive = true;
               state.localFfprobe = !!data.ffprobe;
               state.useFfprobe = !!data.ffprobe;
-              state.localPlayerName = data.player && data.playerName ? data.playerName : '';
+              state.availablePlayers = Array.isArray(data.players) ? data.players : (data.playerName ? [data.playerName] : []);
+              if (!state.preferredPlayer && state.availablePlayers.length) {
+                state.preferredPlayer = state.availablePlayers[0];
+              }
               updateWindowsModeBadges();
               renderChannelPage();
             }
@@ -1771,7 +1820,6 @@
       async function checkSingleChannel(channel) {
         const prevStatus = channel.linkStatus, prevKey = channel.linkDetailKey, prevRaw = channel.linkDetailRaw;
 
-        // Option 2 : Test reel avec FFprobe si disponible et active
         if (state.localProxyActive && state.localFfprobe && state.useFfprobe) {
           channel.linkStatus = 'testing'; channel.linkDetailKey = ''; channel.linkDetailRaw = ''; updateChannelCardStatus(channel);
           const controller = new AbortController(); state.scan.activeControllers.add(controller);
@@ -1799,7 +1847,6 @@
           return;
         }
 
-        // Option 1 : Sonde HTTP (via proxy Windows si actif, sinon navigateur direct)
         if (!/^https?:\/\//i.test(channel.url)) { channel.linkStatus = 'blocked'; channel.linkDetailKey = 'detailNonHttp'; channel.linkDetailRaw = ''; updateChannelCardStatus(channel); updateScanSummary(); return; }
         if (!state.localProxyActive && window.location.protocol === 'https:' && channel.url.startsWith('http://')) {
           channel.linkStatus = 'blocked'; channel.linkDetailKey = 'detailMixedContent'; channel.linkDetailRaw = ''; updateChannelCardStatus(channel); updateScanSummary(); return;
@@ -1958,12 +2005,13 @@
       }
 
       async function sendChannelToPlayer(channel) {
-        if (state.localProxyActive && state.localPlayerName) {
+        const chosenPlayer = getActivePlayerChoice();
+        if (state.localProxyActive && chosenPlayer !== 'M3U') {
           try {
-            const res = await fetch(`${window.location.origin}/launch-player?url=${encodeURIComponent(channel.url)}`, { cache: 'no-store' });
+            const res = await fetch(`${window.location.origin}/launch-player?url=${encodeURIComponent(channel.url)}&player=${encodeURIComponent(chosenPlayer)}`, { cache: 'no-store' });
             const data = await res.json();
             if (data && data.ok) {
-              showToast(t('toastLaunchedPlayer', { player: state.localPlayerName }));
+              showToast(t('toastLaunchedPlayer', { player: data.playerName || chosenPlayer }));
               return;
             }
           } catch {}
@@ -2212,8 +2260,9 @@ https://test-streams.mux.dev/flux-inexistant-404/stream.m3u8`;
         const pageItems = state.filtered.slice(start, end);
         const grid = document.createElement('div'); grid.className = 'channels-grid';
         const fragment = document.createDocumentFragment();
-        const playerLabel = state.localProxyActive && state.localPlayerName ? t('launchDirectBtn', { player: state.localPlayerName }) : t('sendToPlayerBtn');
-        const playerTitle = state.localProxyActive && state.localPlayerName ? t('launchDirectTitle', { player: state.localPlayerName }) : t('sendToPlayerTitle');
+        const activePlayer = getActivePlayerChoice();
+        const playerLabel = activePlayer !== 'M3U' ? t('launchDirectBtn', { player: activePlayer }) : t('sendToPlayerBtn');
+        const playerTitle = activePlayer !== 'M3U' ? t('launchDirectTitle', { player: activePlayer }) : t('sendToPlayerTitle');
 
         for (const ch of pageItems) {
           const isFav = state.favorites.has(getFavoriteKey(ch)), isSelected = state.selected.has(ch.uid);
@@ -2625,6 +2674,13 @@ https://test-streams.mux.dev/flux-inexistant-404/stream.m3u8`;
       el.btnUseFfprobe.addEventListener('click', () => {
         state.useFfprobe = !state.useFfprobe;
         el.btnUseFfprobe.classList.toggle('active', state.useFfprobe);
+      });
+
+      el.externalPlayerSelect.addEventListener('change', (e) => {
+        state.preferredPlayer = e.target.value;
+        savePreferredPlayer(state.preferredPlayer);
+        updateWindowsModeBadges();
+        renderChannelPage();
       });
 
       el.btnOpenBulkGroup.addEventListener('click', openBulkGroupModal);

@@ -15,6 +15,11 @@ if (-not (Test-Path $htmlPath)) {
 }
 
 function Find-Exe($names, $extraPaths) {
+    $localFiles = @(Get-ChildItem -Path $PSScriptRoot -Depth 2 -File -ErrorAction SilentlyContinue)
+    foreach ($n in $names) {
+        $hit = $localFiles | Where-Object { $_.Name -ieq $n } | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
     foreach ($n in $names) {
         $cmd = Get-Command $n -ErrorAction SilentlyContinue
         if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) { return $cmd.Source }
@@ -26,7 +31,6 @@ function Find-Exe($names, $extraPaths) {
 }
 
 $ffprobePath = Find-Exe @('ffprobe.exe', 'ffprobe') @(
-    (Join-Path $PSScriptRoot 'ffprobe.exe'),
     'C:\ffmpeg\bin\ffprobe.exe',
     "$env:ProgramFiles\ffmpeg\bin\ffprobe.exe",
     "$env:LOCALAPPDATA\Microsoft\WinGet\Links\ffprobe.exe"
@@ -36,14 +40,19 @@ $vlcPath = Find-Exe @('vlc.exe') @(
     "$env:ProgramFiles\VideoLAN\VLC\vlc.exe",
     "${env:ProgramFiles(x86)}\VideoLAN\VLC\vlc.exe"
 )
-$mpvPath = Find-Exe @('mpv.exe') @(
-    (Join-Path $PSScriptRoot 'mpv.exe'),
-    "$env:LOCALAPPDATA\Microsoft\WinGet\Links\mpv.exe",
-    'C:\mpv\mpv.exe'
-)
 
-$playerPath = if ($vlcPath) { $vlcPath } elseif ($mpvPath) { $mpvPath } else { '' }
-$playerName = if ($vlcPath) { 'VLC' } elseif ($mpvPath) { 'MPV' } else { '' }
+$mpvPath = Find-Exe @('mpv.exe', 'mpvnet.exe') @(
+    'C:\mpv\mpv.exe',
+    "$env:ProgramFiles\mpv\mpv.exe",
+    "${env:ProgramFiles(x86)}\mpv\mpv.exe",
+    "$env:LOCALAPPDATA\Programs\mpv\mpv.exe",
+    "$env:LOCALAPPDATA\Microsoft\WinGet\Links\mpv.exe",
+    "$env:USERPROFILE\scoop\shims\mpv.exe",
+    'C:\ProgramData\chocolatey\bin\mpv.exe',
+    "$env:ProgramFiles\mpv.net\mpvnet.exe",
+    "$env:LOCALAPPDATA\Programs\mpvnet\mpvnet.exe",
+    "$env:LOCALAPPDATA\Programs\mpv.net\mpvnet.exe"
+)
 
 $listener = $null
 $port = 8787
@@ -78,7 +87,7 @@ $pool = [RunspaceFactory]::CreateRunspacePool(1, 16)
 $pool.Open()
 
 $workerScript = {
-    param($ctx, $htmlPath, $httpClient, $ffprobePath, $playerPath, $playerName)
+    param($ctx, $htmlPath, $httpClient, $ffprobePath, $vlcPath, $mpvPath)
     $req = $ctx.Request
     $res = $ctx.Response
 
@@ -123,21 +132,41 @@ $workerScript = {
 
         if ($path -eq '/proxy-status') {
             $hasFfprobe = if ($ffprobePath) { 'true' } else { 'false' }
-            $hasPlayer = if ($playerPath) { 'true' } else { 'false' }
-            $pNameEsc = ($playerName -replace '"', '')
-            Send-Json $res 200 "{`"ok`":true,`"mode`":`"windows-local`",`"ffprobe`":$hasFfprobe,`"player`":$hasPlayer,`"playerName`":`"$pNameEsc`"}"
+            $players = @()
+            if ($vlcPath) { $players += '"VLC"' }
+            if ($mpvPath) { $players += '"MPV"' }
+            $playersJson = '[' + ($players -join ',') + ']'
+            $defaultName = if ($vlcPath) { 'VLC' } elseif ($mpvPath) { 'MPV' } else { '' }
+            $hasPlayer = if ($players.Count -gt 0) { 'true' } else { 'false' }
+            Send-Json $res 200 "{`"ok`":true,`"mode`":`"windows-local`",`"ffprobe`":$hasFfprobe,`"player`":$hasPlayer,`"playerName`":`"$defaultName`",`"players`":$playersJson}"
             return
         }
 
         if ($path -eq '/launch-player') {
             $targetUrl = Get-UrlParam $req.Url.Query
-            if (-not $playerPath -or -not ($targetUrl -match '^(https?|rtmp|rtsp|udp|rtp|mms|srt)://') -or ($targetUrl -match '[\r\n"]')) {
+            $requested = ''
+            if ($req.Url.Query -match '[?&]player=([^&]+)') {
+                $requested = [Uri]::UnescapeDataString($matches[1]).ToUpperInvariant()
+            }
+
+            $chosenPath = ''
+            $chosenName = ''
+            if ($requested -eq 'MPV' -and $mpvPath) {
+                $chosenPath = $mpvPath; $chosenName = 'MPV'
+            } elseif ($requested -eq 'VLC' -and $vlcPath) {
+                $chosenPath = $vlcPath; $chosenName = 'VLC'
+            } elseif ($vlcPath) {
+                $chosenPath = $vlcPath; $chosenName = 'VLC'
+            } elseif ($mpvPath) {
+                $chosenPath = $mpvPath; $chosenName = 'MPV'
+            }
+
+            if (-not $chosenPath -or -not ($targetUrl -match '^(https?|rtmp|rtsp|udp|rtp|mms|srt)://') -or ($targetUrl -match '[\r\n"]')) {
                 Send-Json $res 400 '{"ok":false}'
                 return
             }
-            Start-Process -FilePath $playerPath -ArgumentList @($targetUrl)
-            $pNameEsc = ($playerName -replace '"', '')
-            Send-Json $res 200 "{`"ok`":true,`"playerName`":`"$pNameEsc`"}"
+            Start-Process -FilePath $chosenPath -ArgumentList @($targetUrl)
+            Send-Json $res 200 "{`"ok`":true,`"playerName`":`"$chosenName`"}"
             return
         }
 
@@ -320,7 +349,8 @@ if (-not $launched) {
 Write-Host ""
 Write-Host "M3U Studio est actif (Mode Windows multi-thread sans CORS) sur $appUrl" -ForegroundColor Cyan
 Write-Host (" - FFprobe : " + $(if ($ffprobePath) { "Detecte ($ffprobePath)" } else { "Non detecte (mode HTTP actif)" })) -ForegroundColor Gray
-Write-Host (" - Lecteur : " + $(if ($playerPath) { "$playerName ($playerPath)" } else { "Non detecte (export .m3u actif)" })) -ForegroundColor Gray
+Write-Host (" - VLC     : " + $(if ($vlcPath) { "Detecte ($vlcPath)" } else { "Non detecte" })) -ForegroundColor Gray
+Write-Host (" - MPV     : " + $(if ($mpvPath) { "Detecte ($mpvPath)" } else { "Non detecte" })) -ForegroundColor Gray
 Write-Host "Laissez cette fenetre ouverte pendant l'utilisation, puis fermez-la pour arreter." -ForegroundColor Gray
 
 $jobs = New-Object System.Collections.ArrayList
@@ -336,7 +366,7 @@ try {
         }
         $ps = [powershell]::Create()
         $ps.RunspacePool = $pool
-        [void]$ps.AddScript($workerScript).AddArgument($ctx).AddArgument($htmlPath).AddArgument($httpClient).AddArgument($ffprobePath).AddArgument($playerPath).AddArgument($playerName)
+        [void]$ps.AddScript($workerScript).AddArgument($ctx).AddArgument($htmlPath).AddArgument($httpClient).AddArgument($ffprobePath).AddArgument($vlcPath).AddArgument($mpvPath)
         $handle = $ps.BeginInvoke()
         [void]$jobs.Add([PSCustomObject]@{ PS = $ps; Handle = $handle })
     }
