@@ -17,6 +17,7 @@ Open `index.html` (or the GitHub Pages URL). Everything runs 100 % locally in yo
 * Last update changes
 1. Windows Launcher
 
+* Added a viewer selector (VLC, MPV or .m3u file) directly in the toolbar (your choice is automatically memorized).
 * Dual User-Agent fallback in the relay: tries `VLC/3.0.20`, and if the server responds with HTTP 400 or 403, automatically retries with a Chrome/Windows browser User-Agent.
 * Accurate labeling: in Windows Mode, 400/401/403 codes are displayed as `Refused · HTTP 400` (rather than `Blocked / CORS`, since CORS no longer applies).
 * Direct VLC / MPV launch: if `vlc.exe` or `mpv.exe` is detected on your PC, the button changes to `Launch in VLC` (or `MPV`) and opens the channel directly without downloading an `.m3u` file (automatically falling back to `.m3u` otherwise).
